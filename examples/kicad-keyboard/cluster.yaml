@@ -1,0 +1,51 @@
+# Single-machine, fully-native cluster for the kicad-keyboard example.
+#
+#   export THIS_MACHINE=$(ipconfig getifaddr en0)   # re-run when you change networks
+#   chia up examples/kicad-keyboard/cluster.yaml
+#   python examples/kicad-keyboard/loop.py           # (your loop; not shipped here yet)
+#
+# Why head-only and native (no Docker):
+#
+#   The KiCadTool (chia/pcb/kicad) talks to a *running* KiCad 9+ GUI over its
+#   IPC socket (enable it in KiCad: Preferences -> Plugins -> "Enable KiCad API
+#   server"). That socket lives on the host, so the tool's Ray actor must run
+#   as a native host process in the same conda env as KiCad's Python bindings —
+#   NOT inside a container, which couldn't reach the socket.
+#
+#   The simplest way to guarantee that on a single Mac is to give the work to
+#   the head node itself: the head already runs Ray natively in the conda env
+#   (see head_start_ray_commands). We tag it with the custom resources the loop
+#   schedules against ("kicad" for the tool, "llm" for the model node), and
+#   declare no worker node types at all -> `chia up` reports "Cluster is
+#   head-only" and everything runs on this machine.
+#
+#   Staying fully native also sidesteps the amd64/Rosetta Ray-agent crash seen
+#   when Apple-silicon Macs pull the linux/amd64 worker image.
+
+provider:
+    head_ip: ${THIS_MACHINE}
+
+auth:
+    ssh_user: ${USER}
+    # ssh_private_key: ~/.ssh/<ssh_key_name>
+
+# No worker node types: this is a head-only cluster. All ChiaFunctions and
+# ChiaTool actors are scheduled onto the head via the resources tagged below.
+available_node_types: {}
+
+head_env_commands: ["source ~/.zshrc && conda activate kicad-keyboard"]
+head_setup_commands: ["source ~/.zshrc && conda activate kicad-keyboard"]
+head_start_ray_commands:
+    - "source ~/.zshrc && conda activate kicad-keyboard && ray stop"
+    # --node-ip-address is required on macOS: without it Ray binds the GCS to
+    # loopback only and any out-of-process client can't reach it.
+    # --resources tags the head so the loop can pin the KiCad tool actor
+    # (resources={"kicad": 1}) and the model node (resources={"llm": 1}) here.
+    - "source ~/.zshrc && conda activate kicad-keyboard && \
+        ray start --head --port=6379 --node-ip-address=${THIS_MACHINE} \
+        --resources='{\"kicad\": 1, \"llm\": 1}' \
+        --include-dashboard=True --dashboard-agent-listen-port=0"
+
+worker_start_ray_commands:
+    - "ray stop"
+    - "ray start --address=$RAY_HEAD_IP:6379 --dashboard-agent-listen-port=0"

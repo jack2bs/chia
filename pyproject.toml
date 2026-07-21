@@ -30,7 +30,7 @@ tensorboard = ["tensorboardX>=2.6", "tensorboard>=2.14"]
 wandb = ["wandb>=0.15"]
 metrics = ["tensorboardX>=2.6", "wandb>=0.15"]
 postgres = ["psycopg[binary]>=3.2"]
-pcb = ["kicad-python>=0.4.0"]
+pcb = ["kicad-python>=0.4.0", "kicad-sch-api>=0.5", "starlette>=0.40,<0.50"]
 docs = [
     "sphinx",
     "sphinx_rtd_theme",
